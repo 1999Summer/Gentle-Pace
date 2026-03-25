@@ -1,0 +1,278 @@
+<html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gentle Pace</title>
+
+<!-- PWA meta -->
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<style>
+body {
+  font-family: "Comic Sans MS";
+  margin: 0;
+  padding: 20px;
+  max-width: 500px;
+  transition: background 0.5s, color 0.5s;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  text-align: center;
+  color: #222;
+  font-weight: bold;
+  font-size: 18px;
+}
+header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  margin-bottom: 20px;
+}
+header .icons span {
+  font-size: 36px;
+  cursor: pointer;
+  margin: 0 12px;
+  display: inline-block;
+  padding: 6px;
+}
+#greeting {
+  font-size: 26px;
+  font-weight: bold;
+  margin-top: 10px;
+  background: rgba(255,255,255,0.8);
+  padding: 10px 15px;
+  border-radius: 15px;
+}
+.card {
+  background: rgba(255,255,255,0.9);
+  border-radius: 20px;
+  padding: 25px;
+  margin: 15px 0;
+  box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+  text-align: center;
+  position: relative;
+}
+.card::before, .card::after {
+  content: attr(data-corners);
+  position: absolute;
+  font-size: 20px;
+}
+.card::before { top: -10px; left: -10px; }
+.card::after { bottom: -10px; right: -10px; }
+button, select, input {
+  width: 100%;
+  padding: 12px;
+  margin-top: 10px;
+  border-radius: 20px;
+  border: none;
+  cursor: pointer;
+  font-family: "Comic Sans MS";
+  font-weight: bold;
+  font-size: 18px;
+  text-align: center;
+}
+#taskList li, #selfCareList li { margin: 10px 0; list-style: none; }
+</style>
+</head>
+
+<body>
+<header>
+<h1>Gentle Pace</h1>
+<div class="icons">
+  <span id="calendarIcon" onclick="toggleCalendar()">📅</span>
+  <span id="gear" onclick="toggleSettings()">⚙️</span>
+</div>
+<div id="greeting">Hi, it's nice to see you!</div>
+</header>
+
+<main>
+<div class="card" id="energySection" data-corners="🌿">
+<h3>What feels manageable today?</h3>
+<label>Physical energy</label>
+<select id="physical"><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select>
+<label>Mental clarity</label>
+<select id="mental"><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select>
+<label>Comfortability</label>
+<select id="comfort"><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select>
+<button onclick="calculateEnergy()">Set Today's Energy</button>
+<p id="energyOutput">Energy will be calculated here.</p>
+</div>
+
+<div class="card" id="taskSection" data-corners="🌿">
+<h3>Add something you'd like to do</h3>
+<input id="taskName" placeholder="e.g., shower, stretch, emails">
+<select id="taskEnergy"><option value="1">Low effort</option><option value="2">Medium effort</option><option value="3">High effort</option></select>
+<button onclick="addTask()">Add Task</button>
+<ul id="taskList"></ul>
+<p id="encouragement"></p>
+<p id="warning" class="warning"></p>
+</div>
+
+<div class="card" id="recoverySection" data-corners="🌿">
+<h3>Recovery Mode</h3>
+<button onclick="activateRecovery()">Activate Recovery Mode</button>
+<ul id="selfCareList"></ul>
+<p id="recoveryText"></p>
+</div>
+
+<div class="card" id="patternSection" data-corners="🌿">
+<h3>Your Patterns</h3>
+<p id="patternText">No data yet.</p>
+</div>
+
+<div class="card" id="settingsSection" style="display:none;" data-corners="🌿">
+<h3>Settings</h3>
+<label>Change Name</label>
+<input id="nameInput" placeholder="Enter your name">
+<button onclick="saveName()">Save Name</button>
+
+<label>Background</label>
+<select id="backgroundSelect" onchange="updateBackground()">
+<option value="forest">Forest</option>
+<option value="clouds">Clouds</option>
+<option value="ocean">Ocean</option>
+<option value="rainbow">Rainbow</option>
+</select>
+
+<label>Card Corner Emoji</label>
+<select id="cornerEmojiSelect" onchange="updateCardCorners()">
+<option value="🌿">🌿</option>
+<option value="✨">✨</option>
+<option value="🌈">🌈</option>
+<option value="🍓">🍓</option>
+</select>
+</div>
+
+<div class="card" id="calendarSection" style="display:none;" data-corners="🌿">
+<h3>Calendar</h3>
+<input type="date" id="calendarDate" onchange="showDayInfo()">
+<p id="calendarInfo">Select a date to see your energy or recovery status.</p>
+</div>
+</main>
+
+<script>
+let energyBudget = 0, usedEnergy = 0, recoveryActive=false;
+let history = JSON.parse(localStorage.getItem("history"))||{};
+let userName = localStorage.getItem("name")||"";
+let cardEmoji = localStorage.getItem("cardEmoji")||"🌿";
+
+window.onload = function(){
+if(userName) document.getElementById("greeting").innerText=`Hi ${userName}, it's nice to see you!`;
+const savedBg=localStorage.getItem("background")||"forest";
+setBackground(savedBg);
+updateCardCorners();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('service-worker.js');}
+};
+
+window.toggleSettings=function(){
+const s=document.getElementById("settingsSection"),c=document.getElementById("calendarSection");
+if(c.style.display==="block") c.style.display="none";
+s.style.display=s.style.display==="none"?"block":"none";
+};
+
+window.toggleCalendar=function(){
+const c=document.getElementById("calendarSection"),s=document.getElementById("settingsSection");
+if(s.style.display==="block") s.style.display="none";
+c.style.display=c.style.display==="none"?"block":"none";
+};
+
+function saveName(){
+let input=document.getElementById("nameInput").value.trim();
+if(input){userName=input;localStorage.setItem("name",userName);
+document.getElementById("greeting").innerText=`Hi ${userName}, it's nice to see you!`;
+document.getElementById("nameInput").value="";
+}}
+
+function calculateEnergy(){
+let physical=+document.getElementById("physical").value;
+let mental=+document.getElementById("mental").value;
+let comfort=+document.getElementById("comfort").value;
+energyBudget=physical+mental+comfort;
+if(energyBudget<3) energyBudget=3; if(energyBudget>9) energyBudget=9;
+usedEnergy=0; recoveryActive=false; enableTaskSection(true);
+const today=new Date().toISOString().split('T')[0];
+if(history[today] && history[today].recovery){history[today]={energy:energyBudget,recovery:true};
+}else{history[today]={energy:energyBudget,recovery:false};}
+localStorage.setItem("history",JSON.stringify(history));
+document.getElementById("energyOutput").innerText=`${userName?userName+", ":""}you have ${energyBudget} energy points today.`;
+}
+
+function addTask(){
+if(recoveryActive) return;
+let name=document.getElementById("taskName").value.trim();
+let energy=+document.getElementById("taskEnergy").value;
+if(!name) return;
+let li=document.createElement("li");
+let checkbox=document.createElement("input");
+checkbox.type="checkbox";
+let text=document.createElement("span");
+text.innerText=" "+name+` (${energy})`;
+checkbox.onchange=function(){if(checkbox.checked){usedEnergy+=energy;text.style.textDecoration="line-through";text.style.opacity="0.6";giveEncouragement();checkWarning();}};
+li.appendChild(checkbox);li.appendChild(text);
+document.getElementById("taskList").appendChild(li);
+document.getElementById("taskName").value="";
+}
+
+function giveEncouragement(){
+const messages=["That was a step forward 🌟","You did something supportive for yourself 🤍","That counts, even if it felt small ✨","Well done! Keep going at your pace 💛"];
+document.getElementById("encouragement").innerText=messages[Math.floor(Math.random()*messages.length)];
+}
+
+function checkWarning(){
+document.getElementById("warning").innerText=usedEnergy>energyBudget?"You may be doing a little more than your energy allows today 🤍":"";
+}
+
+function activateRecovery(){
+recoveryActive=true; energyBudget=1; usedEnergy=0; enableTaskSection(false);
+const selfCare=["💧 Drink some water","🌬️ Take 3 deep breaths","🤸 Take a short stretch break","🌼 Think of something you are grateful for","🤍 Don't overdo it today. You've got this."];
+const ul=document.getElementById("selfCareList"); ul.innerHTML=""; selfCare.forEach(item=>{let li=document.createElement("li"); li.innerText=item; ul.appendChild(li);});
+const today=new Date().toISOString().split('T')[0];
+if(history[today] && history[today].energy){history[today].recovery=true;}else{history[today]={recovery:true};}
+localStorage.setItem("history",JSON.stringify(history));
+document.getElementById("recoveryText").innerText="Recovery Mode activated 🌙 — focus on simple self-care today.";
+}
+
+function enableTaskSection(enable){
+document.getElementById("taskName").disabled=!enable;
+document.getElementById("taskEnergy").disabled=!enable;
+document.querySelectorAll("button").forEach(btn=>{if(btn.innerText.includes("Add Task")) btn.disabled=!enable;});
+}
+
+function showDayInfo(){
+const date=document.getElementById("calendarDate").value;
+if(!date) return;
+const info=history[date];
+if(!info){document.getElementById("calendarInfo").innerText="No data for this date.";return;}
+if(info.energy && info.recovery) document.getElementById("calendarInfo").innerText="Mixed";
+else if(info.energy) document.getElementById("calendarInfo").innerText=`Energy Points: ${info.energy}`;
+else if(info.recovery) document.getElementById("calendarInfo").innerText="Recovery Day";
+}
+
+function updateBackground(){
+const bg=document.getElementById("backgroundSelect").value;
+localStorage.setItem("background",bg);
+setBackground(bg);
+}
+
+function setBackground(bg){
+switch(bg){
+case "forest": document.body.style.background="linear-gradient(rgba(10,25,20,0.75), rgba(10,25,20,0.85)), url('https://images.unsplash.com/photo-1441974231531-c6227db76b6e')"; break;
+case "clouds": document.body.style.background="url('https://images.unsplash.com/photo-1499346030926-9a72daac6c63')"; break;
+case "ocean": document.body.style.background="url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e')"; break;
+case "rainbow": document.body.style.background="linear-gradient(135deg, #ffdde1, #ee9ca7, #fdd6bd, #c7f0db, #e0c3fc)"; break;
+}
+document.body.style.backgroundSize="cover"; document.body.style.backgroundPosition="center"; document.body.style.backgroundAttachment="fixed";
+}
+
+function updateCardCorners(){
+cardEmoji=document.getElementById("cornerEmojiSelect").value;
+localStorage.setItem("cardEmoji",cardEmoji);
+document.querySelectorAll(".card").forEach(card=>{card.setAttribute("data-corners",cardEmoji);});
+}
+</script>
+</body>
+</html>
